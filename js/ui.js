@@ -243,10 +243,13 @@
       });
     }
 
-    $('btn-assets').addEventListener('click', () => {
-      Audio.playUiClick();
-      openAssetModal();
-    });
+    const assetsBtn = $('btn-assets');
+    if (assetsBtn) {
+      assetsBtn.addEventListener('click', () => {
+        Audio.playUiClick();
+        openAssetModal();
+      });
+    }
 
     const promoBtn = $('btn-promo');
     if (promoBtn) {
@@ -1506,16 +1509,6 @@
         }
         state.keys.Space = false;
         state.keyLatch = {};
-        return;
-      }
-      if (e.code === 'F8') {
-        e.preventDefault();
-        triggerPreviewEpic('homerun');
-        return;
-      }
-      if (e.code === 'F9') {
-        e.preventDefault();
-        triggerPreviewEpic('clutch_k');
         return;
       }
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code) && state.inMatch) {
