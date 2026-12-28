@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>熱血社畜棒球｜1983 FC 經典玩法 × 實況野球平滑視覺</title>
+  <link rel="stylesheet" href="css/style.css?v=21" />
+</head>
+<body>
+  <div id="bg-layer"></div>
+
+  <!-- Top Utility Bar -->
+  <header class="top-bar">
+    <div class="brand">
+      <span class="brand-badge">OFFICE BASEBALL</span>
+      <h1>⚾ 熱血社畜棒球</h1>
+    </div>
+    <div class="top-actions">
+      <button id="btn-bgm" class="btn btn-sm">🎵 BGM：關</button>
+      <button id="btn-cheer-toggle" class="btn btn-sm">📣 啦啦隊：開</button>
+      <button id="btn-head-mode" class="btn btn-sm">🙂 頭像：實況Q版</button>
+      <button id="btn-avatar-upload" class="btn btn-sm">📸 上傳大頭照</button>
+      <input id="avatar-file-input" type="file" accept="image/*" class="hidden" />
+      <button id="btn-touch-toggle" class="btn btn-sm">📱 觸控鍵</button>
+      <button id="btn-fullscreen" class="btn btn-sm">⛶ 全螢幕</button>
+      <button id="btn-promo" class="btn btn-sm">📺 宣傳片</button>
+      <button id="btn-preview-fx" class="btn btn-gold btn-sm">🎬 演出預覽 (F8/F9)</button>
+      <button id="btn-assets" class="btn btn-sm">🖼️ 圖資清單</button>
+    </div>
+  </header>
+
+  <main class="game-shell">
+    <!-- ==================== LOBBY / TITLE SCREEN ==================== -->
+    <section id="lobby-screen" class="lobby-card">
+      <div class="hero-banner">
+        <h2 class="hero-title">BASE BALL — 熱血社畜聯賽</h2>
+        <p class="hero-sub">1983 紅白機經典玩法與介面配置 × 《實況野球》級平滑二頭身視覺 × 啦啦隊應援 × 10 位原創職場球星</p>
+      </div>
+
+      <div class="lobby-grid">
+        <!-- Left: 1983 FC C D G S T W Team Select + 10 Colleagues -->
+        <div class="panel-box">
+          <div class="panel-title">
+            <span>1. 選擇球團（4 大球風光環・紅 / 藍 / 橘 / 綠）</span>
+            <span style="font-size:11px;color:#fde047;">主場後攻 (1P) / 客場先攻 (CPU/2P)</span>
+          </div>
+
+          <div style="font-size:12px;color:#fde047;font-weight:700;margin-bottom:4px;">我方隊伍（1P 主場）</div>
+          <div id="home-team-strip" class="team-strip"></div>
+
+          <div style="font-size:12px;color:#38bdf8;font-weight:700;margin-bottom:4px;">對手隊伍（CPU / 2P 客場）</div>
+          <div id="away-team-strip" class="team-strip"></div>
+
+          <div id="team-matchup-desc" class="team-info-pill"></div>
+
+          <div class="panel-title">
+            <span>2. 我方 10 人原創陣容（點頭像看棒球能力與魔球）</span>
+          </div>
+          <div id="roster-grid" class="roster-grid"></div>
+        </div>
+
+        <!-- Right: Match Settings, Controls & WebRTC P2P -->
+        <div class="panel-box">
+          <div class="panel-title"><span>3. 賽制與對戰模式</span></div>
+
+          <div class="option-row">
+            <span>對戰模式</span>
+            <div id="mode-seg" class="seg-group">
+              <button class="seg-btn active" data-val="1p">1P vs CPU</button>
+              <button class="seg-btn" data-val="2p_local">同機雙打</button>
+            </div>
+          </div>
+
+          <div class="option-row">
+            <span>比賽局數</span>
+            <div id="inning-seg" class="seg-group">
+              <button class="seg-btn active" data-val="3">3 局快打</button>
+              <button class="seg-btn" data-val="5">5 局</button>
+              <button class="seg-btn" data-val="9">9 局經典</button>
+            </div>
+          </div>
+
+          <div class="option-row">
+            <span>我方先發投手</span>
+            <select id="home-pitcher-select" class="text-input" style="width:205px;">
+              <option value="bossk">審核老K [↗️3/4]・慢動作心機球</option>
+              <option value="rock">鐵壁阿山 [🌊下勾]・重壓伸卡球</option>
+              <option value="blaze">赤焰隊長 [⬆️高壓]・165Km 電漿火球</option>
+              <option value="wind">疾風阿翔 [➡️側投]・瞬影海風球</option>
+              <option value="catboss">胖虎部長 [⬆️高壓]・巨焰毛球墜</option>
+              <option value="tiger">猛虎阿豪 [⬆️高壓]・猛虎卡特球</option>
+              <option value="brain">軍師小智 [🌊下勾]・分裂指叉球</option>
+              <option value="meifeng">美鳳姐 [➡️側投]・S型碎念蛇球</option>
+              <option value="itnerd">機房阿宅 [↗️3/4]・膨脹封包球</option>
+              <option value="kevin">凱文 [➡️左勢側投]・高頻螺旋球</option>
+            </select>
+          </div>
+
+          <div class="option-row">
+            <span>投打風格</span>
+            <div id="magic-seg" class="seg-group">
+              <button class="seg-btn active" data-val="1">🔥 社畜魔球</button>
+              <button class="seg-btn" data-val="0">⚾ 純 1983 經典</button>
+            </div>
+          </div>
+
+          <!-- Controls Quick Reference -->
+          <div class="team-info-pill" style="margin-top:8px;">
+            <strong style="color:#fde047;">⌨️ 經典直覺操作（1983 FC 原汁手感）：</strong><br>
+            • <strong>投球</strong>：<code>↑</code>慢球 / <code>↓</code>速球 / <code>←→</code>曲球 ＋ <code>空白/J</code> 投出（出手後可拉曲球；滿氣按 <code>Shift/L</code> 放魔球）<br>
+            • <strong>打擊</strong>：<code>方向鍵/WASD</code> 移位 ＋ <code>空白/J</code> 揮棒、<code>K/X</code> 短打、<code>R</code> 盜壘；滿氣按 <code>Shift/L</code> 開啟 <strong>🔥必殺強振</strong>！<br>
+            • <strong>守備</strong>：AI 自動追球，接球後按 <code>方向(→1B ↑2B ←3B ↓本壘)＋J</code> 傳球！<br>
+            • <strong>跑壘</strong>：<code>空白/J</code> 全員進壘、<code>K</code> 全員回壘
+          </div>
+
+          <!-- WebRTC P2P 1v1 Online -->
+          <div class="p2p-box">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <strong style="font-size:13px;color:#38bdf8;">🌐 下班跨網 1v1 P2P 連線（免主機）</strong>
+              <span id="p2p-ping" style="font-size:11px;color:#94a3b8;"></span>
+            </div>
+            <div class="p2p-row" style="margin-bottom:6px;">
+              <input id="p2p-nick" class="text-input" placeholder="你的暱稱" value="社畜選手" />
+              <button id="btn-create-room" class="btn btn-sky btn-sm">建立房間</button>
+              <button id="btn-copy-link" class="btn btn-gold btn-sm hidden">複製邀請連結</button>
+            </div>
+            <div class="p2p-row">
+              <input id="p2p-room-input" class="text-input" placeholder="輸入 4 碼房號" maxlength="6" />
+              <button id="btn-join-room" class="btn btn-sm">加入房間</button>
+            </div>
+            <div id="p2p-status" style="font-size:11px;color:#cbd5e1;margin-top:6px;">單機直接點下方開打，或開房丟連結給同事 1v1！</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="start-bar">
+        <button id="btn-start-game" class="btn btn-primary btn-start-big">⚾ PLAY BALL！立即開打</button>
+      </div>
+    </section>
+
+    <!-- ==================== GAMEPLAY STAGE ==================== -->
+    <section id="stage-screen" class="stage-wrap hidden">
+      <div class="stage-toolbar">
+        <span id="stage-matchup-label" style="font-size:13px;font-weight:800;color:#fde047;"></span>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button id="btn-sub-pitcher" class="btn btn-gold btn-sm">🐱 換投（王牌終結者）</button>
+          <button id="btn-back-lobby" class="btn btn-sm">← 返回大廳</button>
+        </div>
+      </div>
+
+      <div class="canvas-frame">
+        <canvas id="game-canvas"></canvas>
+
+        <!-- Game Over Modal Inside Stage -->
+        <div id="gameover-overlay" class="gameover-overlay hidden">
+          <div class="gameover-card">
+            <div id="gameover-trio-wrap" class="gameover-trio-wrap hidden">
+              <img class="trio-layer-a" src="assets/cheer/cheer_trio_show.png?v=1" alt="啦啦隊三人合體勝利慶祝 A" />
+              <img class="trio-layer-b" src="assets/cheer/cheer_trio_show_2.png?v=1" alt="啦啦隊三人合體勝利慶祝 B" />
+              <span class="gameover-trio-tag">🌟 啦啦隊三人合體勝利慶祝秀！</span>
+            </div>
+            <h2 id="gameover-title">🏆 比賽結束！</h2>
+            <div id="gameover-score" class="gameover-score">D 0 : 0 C</div>
+            <p id="gameover-sub" style="font-size:13px;color:#cbd5e1;margin:0 0 16px;"></p>
+            <div style="display:flex;gap:10px;justify-content:center;">
+              <button id="btn-rematch" class="btn btn-primary">🔥 再戰一場</button>
+              <button id="btn-gameover-lobby" class="btn">返回選隊大廳</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sideline Cheerleaders flanking left & right on widescreen displays! -->
+      <div id="cheer-left" class="cheer-wing cheer-left hidden">
+        <div id="cheer-bubble-left" class="cheer-bubble hidden">加油加油！</div>
+        <img id="cheer-img-left" class="cheer-img" src="assets/cheer/cheer_left.png?v=15" alt="左側黑金啦啦隊" />
+      </div>
+      <div id="cheer-right" class="cheer-wing cheer-right hidden">
+        <div id="cheer-bubble-right" class="cheer-bubble hidden">全壘打！！</div>
+        <img id="cheer-img-right" class="cheer-img" src="assets/cheer/cheer_right.png?v=15" alt="右側粉藍啦啦隊" />
+      </div>
+
+      <!-- Mobile Landscape Virtual Gamepad -->
+      <div id="touch-controls" class="touch-controls">
+        <div class="dpad-grid">
+          <div></div>
+          <button id="pad-up" class="pad-btn">▲</button>
+          <div></div>
+          <button id="pad-left" class="pad-btn">◀</button>
+          <div class="pad-btn" style="opacity:0.3;">●</div>
+          <button id="pad-right" class="pad-btn">▶</button>
+          <div></div>
+          <button id="pad-down" class="pad-btn">▼</button>
+          <div></div>
+        </div>
+        <div class="action-pads">
+          <button id="pad-b" class="act-circle act-b"><span>B</span><small>短打/回壘</small></button>
+          <button id="pad-a" class="act-circle act-a"><span>A</span><small>投/揮/傳</small></button>
+          <button id="pad-magic" class="act-circle act-m"><span>🔥</span><small>魔球</small></button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Silent Arcade Attract-Mode Promo Video + Resumable 10s Team Showcase Carousel! -->
+  <div id="promo-overlay" class="promo-overlay hidden">
+    <!-- Stage 1: Silent 9s Cheerleader Promo Video -->
+    <div id="promo-video-wrap" class="promo-frame">
+      <video id="promo-video" src="assets/video/promo_intro.mp4?v=18" muted playsinline preload="auto"></video>
+      <div class="promo-hud">
+        <span class="promo-tag">⚾ 熱血社畜棒球 · 待機宣傳模式（靜音）</span>
+        <span class="promo-hint">點擊畫面或按任意鍵返回大廳</span>
+      </div>
+    </div>
+
+    <!-- Stage 2: 10s Team Ace & Aura Spotlight Card (Resumes from next team on re-idle!) -->
+    <div id="showcase-card" class="showcase-card hidden">
+      <div class="showcase-head">
+        <span id="sc-index-pill" class="sc-index-pill">球團巡禮 1 / 4</span>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button id="btn-sc-next" class="btn btn-gold btn-sm">▶ 下一隊</button>
+          <button id="btn-sc-close" class="btn btn-sm">✕ 返回大廳</button>
+        </div>
+      </div>
+      <div class="showcase-body">
+        <div class="showcase-ace-col">
+          <div id="sc-emblem" class="sc-emblem">C</div>
+          <img id="sc-ace-img" class="sc-ace-img" src="assets/portraits/char_bossk.png" alt="球團王牌" />
+          <div id="sc-ace-label" class="sc-ace-label">代表王牌・審核老K</div>
+        </div>
+        <div class="showcase-info-col">
+          <div id="sc-style-badge" class="sc-style-badge">🔥 熱血集氣均衡型</div>
+          <h2 id="sc-team-name" class="sc-team-name">C 社畜紅鯉隊</h2>
+          <div id="sc-bars" class="sc-bars"></div>
+          <div id="sc-aura-box" class="sc-aura-box"></div>
+          <p id="sc-desc" class="sc-desc"></p>
+          <div id="sc-ace-quote" class="sc-ace-quote"></div>
+        </div>
+      </div>
+      <div class="showcase-timer-track"><div id="sc-timer-bar" class="showcase-timer-bar"></div></div>
+    </div>
+  </div>
+
+  <!-- Opening Ceremony Cheerleader Splash (Before entering live match!) -->
+  <div id="opening-overlay" class="opening-overlay hidden">
+    <div class="opening-sunburst"></div>
+    <div class="opening-stage">
+      <div class="opening-girl-col">
+        <img class="opening-girl-img" src="assets/cheer/cheer_opening.png?v=15" alt="82號開幕啦啦隊女神" />
+      </div>
+      <div class="opening-info-col">
+        <span class="opening-pill">✨ OPENING CEREMONY · 熱血社畜聯賽</span>
+        <h2 class="opening-title">PLAY BALL!!</h2>
+        <div id="opening-matchup" class="opening-matchup">D 藍海甲方龍  VS  C 社畜紅鯉隊</div>
+        <p id="opening-pitchers" class="opening-pitchers"></p>
+        <div class="opening-speech">「各位準備好了嗎——比賽正式開打！加油加油加油！！🔥」</div>
+        <div class="opening-bar-track"><div id="opening-bar" class="opening-bar"></div></div>
+        <div class="opening-skip">點擊畫面或按 <code>空白鍵 (Space)</code> 立即開賽</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mid-Game Stretch / Victory Trio Cheerleader Stadium Show Overlay! -->
+  <div id="trio-show-overlay" class="trio-show-overlay hidden">
+    <div class="trio-show-card">
+      <div class="trio-show-head">
+        <span id="trio-show-pill" class="trio-show-pill">🌟 中場啦啦隊三人合體應援秀！</span>
+        <button id="btn-trio-skip" class="btn btn-sm" style="background:rgba(0,0,0,0.45);color:#fff;border-color:rgba(255,255,255,0.4);">✕ 略過 (Space)</button>
+      </div>
+      <div id="trio-stage-frame" class="trio-stage-frame">
+        <img src="assets/cheer/cheer_trio_show.png?v=1" alt="啦啦隊三人合體舞台秀 A" class="trio-stage-img trio-layer-a" />
+        <img src="assets/cheer/cheer_trio_show_2.png?v=1" alt="啦啦隊三人合體舞台秀 B" class="trio-stage-img trio-layer-b" />
+      </div>
+      <div class="trio-show-foot">
+        <div id="trio-show-title" class="trio-show-title">加油！加油！全壘打！！🔥</div>
+        <div id="trio-show-sub" class="trio-show-sub">決戰下半場即將開打！</div>
+        <div class="trio-bar-track"><div id="trio-bar" class="trio-bar"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dragon-King-Tier 8-Scene 6-Second Epic Cinematic Overlay (Portrait CG + Scheme B HSL Recolor!) -->
+  <div id="epic-vignette" class="epic-vignette hidden"></div>
+  <div id="epic-popup" class="epic-popup hidden">
+    <div id="epic-card" class="epic-card">
+      <div class="epic-header">
+        <span id="epic-badge" class="epic-badge">🔥 特大號全壘打！！</span>
+        <button id="epic-close" class="btn btn-sm" style="background:rgba(0,0,0,0.45);color:#fff;border-color:rgba(255,255,255,0.4);">✕ 略過 (Space)</button>
+      </div>
+      <div class="epic-body">
+        <div class="epic-cg-col">
+          <canvas id="epic-cg-canvas" width="400" height="600"></canvas>
+        </div>
+        <div class="epic-info-col">
+          <div class="epic-actor-row">
+            <img id="epic-avatar" class="epic-avatar" src="assets/portraits/char_blaze.png" alt="角色頭像" />
+            <div>
+              <span id="epic-team-tag" class="epic-team-tag">C 社畜紅鯉隊</span>
+              <h3 id="epic-actor-name" class="epic-actor-name">赤焰隊長</h3>
+            </div>
+          </div>
+          <div id="epic-stamp" class="epic-stamp-box">全壘打!!</div>
+          <p id="epic-quote" class="epic-quote"></p>
+          <p id="epic-sub" class="epic-sub"></p>
+          <div class="epic-skip-hint">
+            <span>⏱ 6 秒自動關閉（比賽已暫停）</span>
+            <strong style="color:#fde047;">按 空白鍵 立即取消</strong>
+          </div>
+        </div>
+      </div>
+      <div class="epic-timer-track">
+        <div id="epic-timer-bar" class="epic-timer-bar"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Generic Modal (Colleague Details & Asset List) -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modal-title">標題</h3>
+        <button id="modal-close" class="btn btn-sm">✕</button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Optional PeerJS CDN (graceful offline fallback!) -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
+  <!-- Classic <script> tags so file:// double-click works with zero build tools! -->
+  <script src="js/data.js?v=25"></script>
+  <script src="js/audio.js?v=14"></script>
+  <script src="js/net.js?v=3"></script>
+  <script src="js/sim.js?v=28"></script>
+  <script src="js/renderer.js?v=27"></script>
+  <script src="js/ui.js?v=25"></script>
+</body>
+</html>
