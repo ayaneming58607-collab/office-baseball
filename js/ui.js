@@ -81,7 +81,15 @@
     bindNetworkEvents();
     bindPromoAttractMode();
     checkRoomUrlParam();
+    updateAvatarUI();
     updateLobbyUI();
+  }
+
+  function updateAvatarUI() {
+    const clearBtn = $('btn-avatar-clear');
+    if (clearBtn) clearBtn.classList.toggle('hidden', !state.myAvatarUrl);
+    const headBtn = $('btn-head-mode');
+    if (headBtn) headBtn.textContent = state.usePhotoHeads ? '🙂 頭像：真人臉' : '🙂 頭像：實況Q版';
   }
 
   // =========================================================================
@@ -213,7 +221,7 @@
       Audio.playUiClick();
       state.usePhotoHeads = !state.usePhotoHeads;
       state.renderer.usePhotoHeads = state.usePhotoHeads;
-      $('btn-head-mode').textContent = state.usePhotoHeads ? '🙂 頭像：真人臉' : '🙂 頭像：實況Q版';
+      updateAvatarUI();
     });
 
     $('btn-touch-toggle').addEventListener('click', () => {
@@ -262,6 +270,20 @@
       $('avatar-file-input').click();
     });
 
+    const clearAvatarBtn = $('btn-avatar-clear');
+    if (clearAvatarBtn) {
+      clearAvatarBtn.addEventListener('click', () => {
+        Audio.playUiClick();
+        state.myAvatarUrl = null;
+        state.renderer.setCustomAvatar(Net.role === 'client' ? 'away' : 'home', null);
+        try { localStorage.removeItem('osbb_custom_avatar'); } catch (e) {}
+        if ($('avatar-file-input')) $('avatar-file-input').value = '';
+        if (Net.role !== 'offline') Net.sendAvatar(null);
+        updateAvatarUI();
+        alert('已清除自訂大頭照並恢復預設角色！');
+      });
+    }
+
     $('avatar-file-input').addEventListener('change', (ev) => {
       const file = ev.target.files && ev.target.files[0];
       if (!file) return;
@@ -279,9 +301,14 @@
           const dataUrl = c.toDataURL('image/jpeg', 0.82);
           state.myAvatarUrl = dataUrl;
           state.renderer.setCustomAvatar(Net.role === 'client' ? 'away' : 'home', dataUrl);
+          // Auto-switch to Photo-Face mode on upload so user sees it immediately, while still freely toggleable back to Q-Chibi!
+          state.usePhotoHeads = true;
+          state.renderer.usePhotoHeads = true;
           try { localStorage.setItem('osbb_custom_avatar', dataUrl); } catch (e) {}
           if (Net.role !== 'offline') Net.sendAvatar(dataUrl);
-          alert('大頭照裁切完成！已套用至我方球隊（連線時將 P2P 自動同步給對手）。');
+          ev.target.value = '';
+          updateAvatarUI();
+          alert('大頭照裁切完成！已自動切為「真人臉」套用（可隨時按「頭像」切回實況Q版，或按「清除照片」移除）。');
         };
         img.src = reader.result;
       };

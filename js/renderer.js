@@ -962,10 +962,11 @@
       ctx.fill();
       ctx.stroke();
 
-      // Independent per-team photo head: uploaded custom photo ALWAYS shows on that team's players;
-      // teams without an uploaded photo follow the Q-chibi / portrait toggle independently!
+      // Strictly honor the Q-Chibi vs Photo-Face toggle!
+      // - usePhotoHeads === false (實況Q版): ALWAYS show Power Pros Q-Chibi face
+      // - usePhotoHeads === true  (真人臉): show custom uploaded avatar if set, otherwise character portrait
       const uploadedImg = this.customAvatars[sideKey] || null;
-      const faceImg = uploadedImg || (this.usePhotoHeads ? this.portraits[ch.id] : null);
+      const faceImg = this.usePhotoHeads ? (uploadedImg || this.portraits[ch.id]) : null;
       if (faceImg) {
         ctx.save();
         ctx.beginPath();
@@ -1457,7 +1458,7 @@
         ctx.beginPath();
         ctx.arc(px, py, pr, 0, Math.PI * 2);
         ctx.clip();
-        const img = this.customAvatars[sideKey] || this.portraits[ch.id];
+        const img = (this.usePhotoHeads ? this.customAvatars[sideKey] : null) || this.portraits[ch.id];
         if (img) {
           ctx.drawImage(img, px - pr, py - pr, pr * 2, pr * 2);
         } else {
