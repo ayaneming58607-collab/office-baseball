@@ -532,10 +532,111 @@ body {
   background: #14532d;
 }
 
-/* When touch controls are visible, reserve extra bottom height */
+/* When touch controls are visible on tall/desktop screens, reserve extra bottom height */
 .stage-wrap.with-touch .stage-toolbar,
 .stage-wrap.with-touch .canvas-frame {
   width: min(96vw, calc((100vh - 245px) * 1.5));
+}
+
+/* Portrait phone: full-width stadium above bottom touch controls */
+@media (max-width: 640px) and (orientation: portrait) {
+  .stage-wrap.with-touch .stage-toolbar,
+  .stage-wrap.with-touch .canvas-frame {
+    width: 96vw;
+  }
+}
+
+/* Mobile Landscape (Nintendo Switch-style side grip controls + full-height stadium!) */
+@media (max-height: 540px) and (orientation: landscape) {
+  body.in-match .top-bar {
+    display: none;
+  }
+  body.in-match .game-shell {
+    padding: 3px 6px;
+    min-height: 100dvh;
+    justify-content: center;
+  }
+  .stage-wrap {
+    gap: 3px;
+  }
+  .stage-toolbar,
+  .stage-wrap.with-touch .stage-toolbar {
+    width: min(calc((100dvh - 40px) * 1.5), calc(100vw - 246px));
+    min-width: 300px;
+    padding: 2px 8px;
+    gap: 6px;
+    flex-wrap: nowrap;
+    border-radius: 8px;
+  }
+  .stage-toolbar #stage-matchup-label {
+    font-size: 11px !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .stage-toolbar .btn {
+    padding: 3px 8px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .canvas-frame,
+  .stage-wrap.with-touch .canvas-frame {
+    width: min(calc((100dvh - 40px) * 1.5), calc(100vw - 246px));
+    border-width: 2px;
+    border-radius: 10px;
+  }
+  .stage-wrap.with-touch .touch-controls.show {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: 50%;
+    transform: translateY(-44%);
+    width: 100%;
+    max-width: none;
+    padding: 0 6px;
+    pointer-events: none;
+    z-index: 25;
+  }
+  .stage-wrap.with-touch .dpad-grid {
+    pointer-events: auto;
+    grid-template-columns: repeat(3, 38px);
+    grid-template-rows: repeat(3, 38px);
+    gap: 3px;
+  }
+  .stage-wrap.with-touch .pad-btn {
+    font-size: 14px;
+    border-radius: 8px;
+    background: rgba(15, 23, 42, 0.78);
+  }
+  .stage-wrap.with-touch .action-pads {
+    pointer-events: auto;
+    display: grid;
+    grid-template-columns: repeat(2, 56px);
+    gap: 6px;
+    align-items: center;
+    justify-items: center;
+  }
+  .stage-wrap.with-touch .act-m {
+    grid-column: 1 / -1;
+    order: -1;
+    width: 56px;
+    height: 56px;
+    font-size: 12px;
+  }
+  .stage-wrap.with-touch .act-b {
+    width: 56px;
+    height: 56px;
+    font-size: 12px;
+  }
+  .stage-wrap.with-touch .act-a {
+    width: 60px;
+    height: 60px;
+    font-size: 13px;
+  }
+  .stage-wrap.with-touch .act-circle small {
+    font-size: 9.5px;
+    line-height: 1.05;
+  }
 }
 
 #game-canvas {

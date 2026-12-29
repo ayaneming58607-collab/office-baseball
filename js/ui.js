@@ -1248,6 +1248,7 @@
 
   function launchMatchNow(opts) {
     state.inMatch = true;
+    document.body.classList.add('in-match');
     state.sim.reset(opts);
     $('lobby-screen').classList.add('hidden');
     $('stage-screen').classList.remove('hidden');
@@ -1282,6 +1283,7 @@
     const ov = $('opening-overlay');
     if (ov) ov.classList.add('hidden');
     state.inMatch = false;
+    document.body.classList.remove('in-match');
     updateCheerVisibility();
     if (state.rafId) cancelAnimationFrame(state.rafId);
     state.rafId = 0;
