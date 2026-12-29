@@ -30,6 +30,7 @@
     epicRafId: 0,
     epicData: null,
     epicPaused: false,
+    epicQueue: [],
     openingTimer: null,
     openingPendingOpts: null,
     cheerBurstTimer: null,
@@ -438,7 +439,7 @@
       if (e.target === $('modal-backdrop')) $('modal-backdrop').classList.add('hidden');
     });
     const epicClose = $('epic-close');
-    if (epicClose) epicClose.addEventListener('click', hideEpicCinematic);
+    if (epicClose) epicClose.addEventListener('click', () => hideEpicCinematic(false));
 
     const trioOv = $('trio-show-overlay');
     if (trioOv) trioOv.addEventListener('click', hideTrioShow);
@@ -768,6 +769,17 @@
     }
   }
 
+  function enqueueEpicCinematic(data) {
+    if (state.epicPaused && state.epicData) {
+      // Queue sequential showdown card (e.g., Power Swing -> Magic Pitch back-to-back!)
+      if (state.epicQueue.length < 2) {
+        state.epicQueue.push(data);
+      }
+      return;
+    }
+    showEpicCinematic(data);
+  }
+
   function showEpicCinematic(data) {
     const popup = $('epic-popup');
     const vig = $('epic-vignette');
@@ -775,7 +787,8 @@
     const bar = $('epic-timer-bar');
     if (!popup || !card) return;
 
-    hideEpicCinematic();
+    if (state.epicTimer) { clearTimeout(state.epicTimer); state.epicTimer = null; }
+    if (state.epicRafId) { cancelAnimationFrame(state.epicRafId); state.epicRafId = 0; }
 
     const sc = (D.EPIC_SCENES && D.EPIC_SCENES[data.kind]) || D.EPIC_SCENES.homerun;
     const ch = D.getChar(data.charId);
@@ -838,13 +851,22 @@
     state.epicRafId = requestAnimationFrame(drawLoop);
 
     state.epicTimer = setTimeout(() => {
-      hideEpicCinematic();
+      hideEpicCinematic(false);
     }, durMs);
   }
 
-  function hideEpicCinematic() {
+  function hideEpicCinematic(clearQueue) {
     if (state.epicTimer) { clearTimeout(state.epicTimer); state.epicTimer = null; }
     if (state.epicRafId) { cancelAnimationFrame(state.epicRafId); state.epicRafId = 0; }
+    if (clearQueue) state.epicQueue = [];
+
+    // If a counter-showdown CG is queued (e.g., Magic Pitch vs Power Swing!), play it immediately next!
+    if (!clearQueue && state.epicQueue.length > 0) {
+      const nextCard = state.epicQueue.shift();
+      showEpicCinematic(nextCard);
+      return;
+    }
+
     state.epicData = null;
     state.epicPaused = false;
     state.lastTime = performance.now();
@@ -1251,7 +1273,7 @@
   }
 
   function exitMatch() {
-    hideEpicCinematic();
+    hideEpicCinematic(true);
     hideTrioShow();
     stopVictoryDance();
     resetSidelineSprites();
@@ -1382,7 +1404,7 @@
         Audio.playFullCountTension();
         triggerSidelineCheer('tense', '滿球數決勝球！', '穩住撐下去！⚡', 3500);
       }
-      else if (ev.type === 'epic_cinematic') showEpicCinematic(ev);
+      else if (ev.type === 'epic_cinematic') enqueueEpicCinematic(ev);
       else if (ev.type === 'ui') Audio.playUiClick();
     }
   }
@@ -1503,7 +1525,7 @@
         const isShort = state.epicData && state.epicData.durMs && state.epicData.durMs < 4000;
         const minWait = e.code === 'Escape' ? 250 : (isShort ? 450 : 750);
         if (!e.repeat && elapsed >= minWait) {
-          hideEpicCinematic();
+          hideEpicCinematic(false);
         }
         state.keys.Space = false;
         state.keyLatch = {};

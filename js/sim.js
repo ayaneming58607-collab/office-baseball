@@ -741,46 +741,53 @@
       }
     }
 
-    _canBatterDeclareBurst(bSide) {
-      // Unified strict pre-pitch lock for ALL batters (1P / 2P / Online P2P / NPC):
-      // Must be in PITCH_READY, pitcher not winding up, not picking off, and before final 1.5s lock!
-      if (this.phase !== 'PITCH_READY') return false;
-      if (this.pitcher.windupTimer > 0 || this.pickoffAnim) return false;
-      if (this.pitchClock < 1.5) return false;
+    _canBatterDeclareBurst(bSide, isMagicClash) {
+      // Unified strict pre-pitch lock for ALL batters (1P / Online P2P / NPC):
+      // Normal case: PITCH_READY, pitcher not winding up, not picking off, and >= 1.5s left on pitchClock.
+      // Clash exception: when pitcher initiates a Magic Pitch (same-frame or pre-release magic windup),
+      // batter with 100% gauge may counter-activate so BOTH sides trigger a back-to-back Showdown CG!
+      if (this.phase !== 'PITCH_READY' || this.pickoffAnim) return false;
       if (!this.magicMode || this.magicGauge[bSide] < 100 || this.batter.powerBurst) return false;
+      if (isMagicClash) return true;
+      if (this.pitcher.windupTimer > 0) return false;
+      if (this.pitchClock < 1.5) return false;
       return true;
     }
 
-    _activateBatterPowerBurst(bSide) {
-      if (!this._canBatterDeclareBurst(bSide)) return false;
+    _activateBatterPowerBurst(bSide, isMagicClash) {
+      if (!this._canBatterDeclareBurst(bSide, isMagicClash)) return false;
       this.magicGauge[bSide] = 0;
       this.batter.powerBurst = true;
       this.batter.burstUsedOnSwing = false;
-      // Once ANY batter (Human or NPC) declares Power Burst:
-      // - AI pitcher responds promptly (~1.1s)
-      // - Human pitcher (1P vs NPC OR 2P / Online PvP) gets a mandatory 0.85s anti-ambush lock + fresh 6s clock to adjust pitch!
-      if (!this.isHumanSide(this.getFieldingSide())) {
-        this.aiPitchDelay = Math.min(this.aiPitchDelay, 1.15);
-      } else {
-        this.pitchClock = 6.0;
-        this.pitcherReactLock = 0.85;
+      // Only reset clock / add reaction lock when batter declares BEFORE pitcher commits to a magic pitch!
+      if (!isMagicClash) {
+        if (!this.isHumanSide(this.getFieldingSide())) {
+          this.aiPitchDelay = Math.min(this.aiPitchDelay, 1.15);
+        } else {
+          this.pitchClock = 6.0;
+          this.pitcherReactLock = 0.85;
+        }
       }
       const bChar = D.getChar(this.batter.charId);
       const bTeam = bSide === 1 ? this.homeTeam : this.awayTeam;
       this._spawnParticles(this.batter.x, 1.4, this.batter.z, '#fde047', 18, 10);
       this._spawnParticles(this.batter.x, 1.4, this.batter.z, '#f97316', 14, 8);
-      this._setUmpire('POWER SWING! (1球勝負)', '#f97316', 1.5);
-      // Direct 2.4s activation CG (does NOT consume playEpicEmitted so subsequent HR CG still fires!)
+      this._setUmpire(isMagicClash ? 'CLASH!! POWER SWING!' : 'POWER SWING! (1球勝負)', '#f97316', 1.5);
+      // Direct 2.4s activation CG (queues sequentially in UI if Magic Pitch CG is also firing!)
       this._emit('epic_cinematic', {
         kind: 'power_swing',
         durationMs: 2400,
         charId: bChar.id,
         teamCode: bTeam.code,
-        badge: '🔥 打者覺醒・必殺強振！！ POWER SWING!!',
+        badge: isMagicClash
+          ? '🔥⚡ 強強對決！！必殺強振正面迎擊！！'
+          : '🔥 打者覺醒・必殺強振！！ POWER SWING!!',
         title: `${bChar.name}（${bChar.title}）`,
-        subtitle: '全力一擊宣告！擊球初速與甜蜜點大幅解放（僅限一揮）！',
+        subtitle: isMagicClash
+          ? '魔球 vs 必殺強振！雙方大絕正面硬碰硬（限定一擊）！'
+          : '全力一擊宣告！擊球初速與甜蜜點大幅解放（僅限一揮）！',
         quote: pickQuote(bChar.quotes.homerun, '這球我要直接轟出球場外！'),
-        stampText: '必殺強振!!'
+        stampText: isMagicClash ? '強強對決!!' : '必殺強振!!'
       });
       this._emit('pitch', { isSuper: true });
       return true;
@@ -864,22 +871,32 @@
         this.pitcherReactLock = Math.max(0, this.pitcherReactLock - dt);
       }
 
-      // Check if human pitcher is already initiating a pitch THIS frame (prevents same-frame NPC ambush!)
-      const humanPitchTriggeredThisFrame = this.isHumanSide(fSide)
+      // Distinguish Magic Pitch initiation vs Normal Pitch initiation so simultaneous Magic vs Power Swing triggers a Clash Showdown!
+      const humanMagicThisFrame = this.isHumanSide(fSide)
         && this.pitcher.windupTimer <= 0
         && this.pitcherReactLock <= 0
-        && (this._justPressed(fSide, 'a')
-          || (this.magicMode && this.magicGauge[fSide] >= 100 && this._justPressed(fSide, 'magic'))
-          || this.pitchClock <= 0);
+        && this.magicMode && this.magicGauge[fSide] >= 100 && this._justPressed(fSide, 'magic');
+      const humanNormalPitchThisFrame = this.isHumanSide(fSide)
+        && this.pitcher.windupTimer <= 0
+        && this.pitcherReactLock <= 0
+        && !humanMagicThisFrame
+        && (this._justPressed(fSide, 'a') || this.pitchClock <= 0);
+      const inMagicWindup = this.pitcher.windupTimer > 0 && this._pendingPitch && this._pendingPitch.kind === 'magic';
 
-      // 1. Batter positioning inside batter's box + Unified Pre-Pitch-ONLY Power Burst Lock (PvP & NPC)!
+      // 1. Batter positioning inside batter's box + Pre-Pitch Power Burst (with Magic Pitch Clash Showdown!)
       if (this.isHumanSide(bSide)) {
         const boxCenterX = this.batter.side === 1 ? -1.65 : 1.65;
         this.batter.x = clamp(this.batter.x + bInp.dx * 3.8 * dt, boxCenterX - 0.85, boxCenterX + 0.85);
         this.batter.z = clamp(this.batter.z - bInp.dz * 3.0 * dt, -0.55, 1.15);
-        if (!humanPitchTriggeredThisFrame && this._justPressed(bSide, 'magic') && this._canBatterDeclareBurst(bSide)) {
-          this._activateBatterPowerBurst(bSide);
-          if (this.isHumanSide(fSide)) return; // In PvP: immediately pause pitch this frame so opposing pitcher sees declaration!
+        if (this._justPressed(bSide, 'magic')) {
+          if (humanMagicThisFrame || inMagicWindup) {
+            // Scenario 1 (same-frame) & Scenario 3 (counter during pre-release magic windup):
+            // NEVER cancel either side — activate BOTH & queue both CGs back-to-back!
+            this._activateBatterPowerBurst(bSide, true);
+          } else if (!humanNormalPitchThisFrame && this._canBatterDeclareBurst(bSide, false)) {
+            this._activateBatterPowerBurst(bSide, false);
+            if (this.isHumanSide(fSide)) return; // Scenario 2: batter declared first -> pause pitcher cleanly!
+          }
         }
         // If waiting during the 6s prep window and player decides not to burst, tapping Space/J signals ready immediately!
         if (!this.isHumanSide(fSide) && this.aiPitchDelay > 0.35 && this._justPressed(bSide, 'a')) {
@@ -891,20 +908,20 @@
           this._emit('ui');
         }
       } else {
-        // AI batter settles gently inside box; ONLY declares Power Burst cleanly at start of pre-pitch window!
+        // AI batter settles gently inside box; ONLY declares Power Burst cleanly at start of pre-pitch window (or clashes against Magic Pitch!)
         const boxCenterX = this.batter.side === 1 ? -1.65 : 1.65;
         this.batter.x += (boxCenterX - this.batter.x) * dt * 4;
         this.batter.z += (0.25 - this.batter.z) * dt * 4;
-        if (this.aiBurstDelay > 0 && !humanPitchTriggeredThisFrame && this._canBatterDeclareBurst(bSide)) {
+        if (this.aiBurstDelay > 0 && !humanNormalPitchThisFrame && !humanMagicThisFrame && this._canBatterDeclareBurst(bSide, false)) {
           this.aiBurstDelay -= dt;
           if (this.aiBurstDelay <= 0) {
             this.aiBurstDelay = -1;
-            if (this._activateBatterPowerBurst(bSide)) {
+            if (this._activateBatterPowerBurst(bSide, false)) {
               return; // Let human pitcher see the declaration clearly before throwing!
             }
           }
-        } else if (humanPitchTriggeredThisFrame || this.pitcher.windupTimer > 0 || this.pitchClock < 1.5) {
-          // Pitcher already started pitching or final 1.5s lock reached -> lock out NPC Power Burst completely!
+        } else if (humanNormalPitchThisFrame || this.pitcher.windupTimer > 0 || this.pitchClock < 1.5) {
+          // Normal pitch started or final 1.5s lock reached -> lock out NPC Power Burst completely!
           this.aiBurstDelay = -1;
         }
       }
@@ -1012,19 +1029,31 @@
       if (kind === 'magic') {
         this.magicGauge[fSide] = 0;
         const fTeam = fSide === 1 ? this.homeTeam : this.awayTeam;
+        const bSide = this.getBattingSide();
         const del = D.getDelivery(pChar);
-        // Direct 2.4s Magic Pitch activation CG (pauses windup cleanly & never blocks post-play Strikeout/HR CG!)
+        const isClash = !!this.batter.powerBurst;
+        // Direct 2.4s Magic Pitch activation CG (queues sequentially in UI if Power Swing CG also fired!)
         this._emit('epic_cinematic', {
           kind: 'magic_pitch',
           durationMs: 2400,
           charId: pChar.id,
           teamCode: fTeam.code,
-          badge: `⚡ 秘傳魔球解禁！！ ${pChar.superPitch.name}`,
+          badge: isClash
+            ? `⚡🔥 強強對決！！秘傳魔球迎戰強振！！`
+            : `⚡ 秘傳魔球解禁！！ ${pChar.superPitch.name}`,
           title: `${pChar.name}（${del.icon}${del.label}）`,
-          subtitle: `招牌魔球「${pChar.superPitch.name}」・預計球速 ${pChar.superPitch.speedKmh} Km/h！`,
+          subtitle: isClash
+            ? `招牌魔球「${pChar.superPitch.name}」正面迎戰必殺強振（${pChar.superPitch.speedKmh} Km/h）！`
+            : `招牌魔球「${pChar.superPitch.name}」・預計球速 ${pChar.superPitch.speedKmh} Km/h！`,
           quote: pChar.superPitch.quote || '接下我這記必殺魔球吧！',
-          stampText: pChar.superPitch.stampText || '魔球解禁!!'
+          stampText: isClash ? '強強對決!!' : (pChar.superPitch.stampText || '魔球解禁!!')
         });
+        // In 1P vs CPU: if NPC batter also has 100% gauge when player fires a Magic Pitch,
+        // give NPC a 55% chance to counter-activate Power Swing so both CGs play back-to-back!
+        if (!isClash && !this.isHumanSide(bSide) && this.magicMode && this.magicGauge[bSide] >= 100 && Math.random() < 0.55) {
+          this.aiBurstDelay = -1;
+          this._activateBatterPowerBurst(bSide, true);
+        }
       }
     }
 
