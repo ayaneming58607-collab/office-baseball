@@ -1114,15 +1114,16 @@
       // Prepare AI batter decision if batting side is AI
       if (!this.isHumanSide(bSide)) {
         const bChar = D.getChar(this.batter.charId);
-        const willBeStrike = Math.abs(targetX) <= 1.28;
-        let swingChance = willBeStrike ? 0.78 : 0.24;
-        if (this.strikes === 2) swingChance = willBeStrike ? 0.90 : 0.38;
-        if (superType) swingChance *= 0.82;
+        const willBeStrike = Math.abs(targetX) <= 1.32;
+        let swingChance = willBeStrike ? 0.82 : 0.26;
+        if (this.strikes === 2) swingChance = willBeStrike ? 0.93 : 0.40;
+        if (superType) swingChance *= 0.84;
         const shouldSwing = Math.random() < swingChance;
-        // Timing precision scaled by batter TEC
-        const errStd = superType ? 1.55 : (1.18 - bChar.stats.tec * 0.042);
-        const swingZ = 0.65 + (Math.random() - 0.5) * 2.2 * Math.max(0.32, errStd);
-        this.aiSwingPlan = { shouldSwing, swingZ, done: false };
+        // Compensate lead distance for full-body swing windup (~0.085s to sweet-spot peak!)
+        const errStd = superType ? 1.45 : (1.10 - bChar.stats.tec * 0.038);
+        const leadZ = Math.abs(vz) * 0.085;
+        const swingZ = 0.55 + leadZ + (Math.random() - 0.5) * 2.1 * Math.max(0.32, errStd);
+        this.aiSwingPlan = { shouldSwing, swingZ, done: false, rechecked: false };
       }
 
       this._emit('pitch', { isSuper: !!superType });
@@ -1155,10 +1156,23 @@
           this._startSwing('bunt');
         }
       } else if (!this.isHumanSide(bSide) && this.aiSwingPlan && !this.aiSwingPlan.done) {
+        // Re-evaluate pitch trajectory near z <= 6.2 so mid-flight steered strikes / edge-rubber pitches NEVER freeze AI!
+        if (!this.aiSwingPlan.rechecked && this.ball.z <= 6.2 && this.ball.vz < -1) {
+          this.aiSwingPlan.rechecked = true;
+          const tRem = Math.max(0, (this.ball.z - 0.3) / Math.abs(this.ball.vz));
+          const predX = this.ball.x + this.ball.vx * tRem + 0.5 * this.ball.curveAcc * tRem * tRem;
+          const actualStrike = Math.abs(predX) <= 1.32;
+          if (actualStrike && !this.aiSwingPlan.shouldSwing) {
+            const chaseRate = this.strikes === 2 ? 0.92 : 0.80;
+            if (Math.random() < chaseRate) this.aiSwingPlan.shouldSwing = true;
+          } else if (!actualStrike && Math.abs(predX) > 2.2 && this.strikes < 2) {
+            if (Math.random() < 0.70) this.aiSwingPlan.shouldSwing = false;
+          }
+        }
         // AI batter tracks lateral position slightly and swings at planned z
         const idealX = this.ball.x + (this.batter.side === 1 ? -1.45 : 1.45);
         const boxCenterX = this.batter.side === 1 ? -1.65 : 1.65;
-        this.batter.x += clamp(idealX - this.batter.x, -3.2 * dt, 3.2 * dt);
+        this.batter.x += clamp(idealX - this.batter.x, -3.5 * dt, 3.5 * dt);
         this.batter.x = clamp(this.batter.x, boxCenterX - 0.85, boxCenterX + 0.85);
         if (this.aiSwingPlan.shouldSwing && this.ball.z <= this.aiSwingPlan.swingZ) {
           this.aiSwingPlan.done = true;

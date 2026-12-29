@@ -185,16 +185,13 @@
     descBox.className = 'scout-grid';
     descBox.innerHTML =
       mkScout('home', '[1P]', ht, mySp.name, myDel) +
-      mkScout('away', state.gameMode === '1p' ? '[CPU]' : '[2P]', at, foeSp.name, foeDel);
+      mkScout('away', Net.role !== 'offline' ? '[連線]' : '[CPU]', at, foeSp.name, foeDel);
 
     document.querySelectorAll('#inning-seg .seg-btn').forEach(b => {
       b.classList.toggle('active', Number(b.dataset.val) === state.innings);
     });
     document.querySelectorAll('#magic-seg .seg-btn').forEach(b => {
       b.classList.toggle('active', (b.dataset.val === '1') === state.magicMode);
-    });
-    document.querySelectorAll('#mode-seg .seg-btn').forEach(b => {
-      b.classList.toggle('active', b.dataset.val === state.gameMode);
     });
   }
 
@@ -334,14 +331,6 @@
         Audio.playUiClick();
         state.magicMode = b.dataset.val === '1';
         if (Net.role === 'host') Net.updateLobby({ magicMode: state.magicMode });
-        updateLobbyUI();
-      });
-    });
-
-    document.querySelectorAll('#mode-seg .seg-btn').forEach(b => {
-      b.addEventListener('click', () => {
-        Audio.playUiClick();
-        state.gameMode = b.dataset.val;
         updateLobbyUI();
       });
     });

@@ -1410,7 +1410,7 @@
           } else {
             hint = sim.batter.powerBurst
               ? `⏱ ${clk}s｜🔥 打者已開必殺強振（限定一擊）！投手請謹慎配球！`
-              : `⏱ ${clk}s｜對人戰：強振限投前且剩餘≥1.5s發動｜1P(WASD+J/K/Shift) vs 2P(方向+N/M/.)`;
+              : `⏱ ${clk}s｜跨網對戰：強振限投前且剩餘≥1.5s發動｜←→移位＋空白/J 投打`;
           }
         } else if (sim.phase === 'BALL_IN_PLAY') {
           if (fHuman && !bHuman) hint = '守備：方向鍵微調接球 ｜ 接球後 方向(→1B ↑2B ←3B ↓本壘)＋空白/J 傳球！';
