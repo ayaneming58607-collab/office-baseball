@@ -676,7 +676,7 @@
     for (const sc of Object.values(D.EPIC_SCENES)) {
       const img = new Image();
       img.onload = () => { state.cgImages[sc.id] = img; };
-      img.src = sc.src + '?v=14';
+      img.src = sc.src + '?v=34';
     }
   }
 
