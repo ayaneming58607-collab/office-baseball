@@ -781,8 +781,9 @@
     const ch = D.getChar(data.charId);
     const team = D.getTeam(data.teamCode || state.homeTeam);
     const theme = `theme-${sc.theme || 'gold'}`;
+    const durMs = data.durationMs || sc.durationMs || 6000;
 
-    state.epicData = { ...data, sceneId: sc.id, teamCode: team.code, startMs: performance.now() };
+    state.epicData = { ...data, sceneId: sc.id, teamCode: team.code, durMs, startMs: performance.now() };
     state.epicPaused = true;
     // Clear Space / buffered keys immediately so baserunning taps never dismiss the CG on frame 1!
     state.keys.Space = false;
@@ -795,6 +796,8 @@
     $('epic-stamp').textContent = data.stampText || sc.stamp;
     $('epic-quote').textContent = `「${data.quote || ''}」`;
     $('epic-sub').textContent = data.subtitle || '';
+    const durHint = $('epic-dur-hint');
+    if (durHint) durHint.textContent = `⏱ ${(durMs / 1000).toFixed(durMs % 1000 === 0 ? 0 : 1)} 秒自動關閉（比賽已暫停）`;
 
     const tag = $('epic-team-tag');
     tag.textContent = `${team.code} ${team.name}`;
@@ -812,6 +815,7 @@
     vig.classList.remove('hidden');
 
     bar.classList.remove('running');
+    bar.style.animationDuration = `${(durMs / 1000).toFixed(2)}s`;
     void bar.offsetWidth;
     bar.classList.add('running');
 
@@ -835,7 +839,7 @@
 
     state.epicTimer = setTimeout(() => {
       hideEpicCinematic();
-    }, 6000);
+    }, durMs);
   }
 
   function hideEpicCinematic() {
@@ -926,7 +930,9 @@
       dive_infield: 'tiger',
       home_tag: 'rock',
       caught_stealing: 'rock',
-      double_play: 'brain'
+      double_play: 'brain',
+      power_swing: 'blaze',
+      magic_pitch: 'bossk'
     };
     const pickedId = charId || defaultChars[sc.id] || 'blaze';
     const ch = D.getChar(pickedId);
@@ -939,7 +945,9 @@
       dive_infield: '內野極限滑接攔截！強襲球照樣沒收！',
       home_tag: '本壘大門緊閉！極限觸殺擋下關鍵得分！',
       caught_stealing: '別想盜壘！捕手雷射肩狙殺出局！',
-      double_play: '1出局完美策動雙殺打！直接3出局交換守備！'
+      double_play: '1出局完美策動雙殺打！直接3出局交換守備！',
+      power_swing: '必殺強振發動！這球我要直接送出外野大牆！！',
+      magic_pitch: (ch.superPitch && ch.superPitch.quote) || '接下我這記秘傳魔球吧！！'
     };
     showEpicCinematic({
       kind: sc.id,
@@ -1490,9 +1498,10 @@
       }
       if (state.epicPaused && (e.code === 'Space' || e.code === 'Escape')) {
         e.preventDefault();
-        // Anti-accidental-skip guard: ignore key-repeat & first 750ms after CG appears (prevents baserunning Space taps from killing HR CG!)
+        // Anti-accidental-skip guard: ignore key-repeat & brief grace window after CG appears!
         const elapsed = state.epicData ? (performance.now() - state.epicData.startMs) : 9999;
-        const minWait = e.code === 'Escape' ? 250 : 750;
+        const isShort = state.epicData && state.epicData.durMs && state.epicData.durMs < 4000;
+        const minWait = e.code === 'Escape' ? 250 : (isShort ? 450 : 750);
         if (!e.repeat && elapsed >= minWait) {
           hideEpicCinematic();
         }

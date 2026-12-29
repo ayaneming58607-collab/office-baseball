@@ -747,6 +747,30 @@
       recolorBlue: false,
       stamp: '神攔截!!',
       particles: ['#fde047', '#fb923c', '#4ade80', '#ffffff']
+    },
+    power_swing: {
+      id: 'power_swing',
+      priority: 45,
+      durationMs: 2400,
+      label: '打者啟動・必殺強振（限一擊）',
+      badge: '🔥 打者覺醒・必殺強振！！ POWER SWING!!',
+      src: 'assets/cg/power_swing.png',
+      theme: 'crimson',
+      recolorBlue: false,
+      stamp: '必殺強振!!',
+      particles: ['#fde047', '#f97316', '#38bdf8', '#ef4444']
+    },
+    magic_pitch: {
+      id: 'magic_pitch',
+      priority: 45,
+      durationMs: 2400,
+      label: '投手啟動・秘傳魔球解禁',
+      badge: '⚡ 投手覺醒・秘傳魔球！！ MAGIC PITCH!!',
+      src: 'assets/cg/magic_pitch.png',
+      theme: 'electric',
+      recolorBlue: false,
+      stamp: '魔球解禁!!',
+      particles: ['#38bdf8', '#fde047', '#f97316', '#ffffff']
     }
   };
 

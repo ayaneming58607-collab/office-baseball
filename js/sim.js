@@ -766,15 +766,22 @@
         this.pitcherReactLock = 0.85;
       }
       const bChar = D.getChar(this.batter.charId);
+      const bTeam = bSide === 1 ? this.homeTeam : this.awayTeam;
       this._spawnParticles(this.batter.x, 1.4, this.batter.z, '#fde047', 18, 10);
       this._spawnParticles(this.batter.x, 1.4, this.batter.z, '#f97316', 14, 8);
       this._setUmpire('POWER SWING! (1球勝負)', '#f97316', 1.5);
-      this._triggerCutin(
-        bChar.id,
-        '🔥 必殺強振（限定一擊！）',
-        pickQuote(bChar.quotes.homerun, '這球我轟出牆外！'),
-        bChar.chibi.accent || '#f97316'
-      );
+      // Direct 2.4s activation CG (does NOT consume playEpicEmitted so subsequent HR CG still fires!)
+      this._emit('epic_cinematic', {
+        kind: 'power_swing',
+        durationMs: 2400,
+        charId: bChar.id,
+        teamCode: bTeam.code,
+        badge: '🔥 打者覺醒・必殺強振！！ POWER SWING!!',
+        title: `${bChar.name}（${bChar.title}）`,
+        subtitle: '全力一擊宣告！擊球初速與甜蜜點大幅解放（僅限一揮）！',
+        quote: pickQuote(bChar.quotes.homerun, '這球我要直接轟出球場外！'),
+        stampText: '必殺強振!!'
+      });
       this._emit('pitch', { isSuper: true });
       return true;
     }
@@ -1004,7 +1011,20 @@
 
       if (kind === 'magic') {
         this.magicGauge[fSide] = 0;
-        this._triggerCutin(pChar.id, pChar.superPitch.name, pChar.superPitch.quote, pChar.superPitch.color);
+        const fTeam = fSide === 1 ? this.homeTeam : this.awayTeam;
+        const del = D.getDelivery(pChar);
+        // Direct 2.4s Magic Pitch activation CG (pauses windup cleanly & never blocks post-play Strikeout/HR CG!)
+        this._emit('epic_cinematic', {
+          kind: 'magic_pitch',
+          durationMs: 2400,
+          charId: pChar.id,
+          teamCode: fTeam.code,
+          badge: `⚡ 秘傳魔球解禁！！ ${pChar.superPitch.name}`,
+          title: `${pChar.name}（${del.icon}${del.label}）`,
+          subtitle: `招牌魔球「${pChar.superPitch.name}」・預計球速 ${pChar.superPitch.speedKmh} Km/h！`,
+          quote: pChar.superPitch.quote || '接下我這記必殺魔球吧！',
+          stampText: pChar.superPitch.stampText || '魔球解禁!!'
+        });
       }
     }
 
