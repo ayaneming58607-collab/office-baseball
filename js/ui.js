@@ -15,7 +15,8 @@
     homeCloserId: 'catboss',
     innings: 3,
     magicMode: true,
-    gameMode: '1p', // '1p' | '2p_local' | 'online_host' | 'online_client'
+    gameMode: '1p', // '1p' | 'online_host' | 'online_client' | 'practice'
+    practiceSpeed: 'normal', // 'slow' | 'normal' | 'magic'
     usePhotoHeads: false,
     showCheer: true,
     showTouch: /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent),
@@ -365,9 +366,44 @@
       } else if (Net.role === 'client') {
         alert('已連線！請等待房主點擊「PLAY BALL 開打」。');
       } else {
-        startMatch({ ...baseOpts, gameMode: state.gameMode });
+        startMatch({ ...baseOpts, gameMode: '1p' });
       }
     });
+
+    const practiceBtn = $('btn-start-practice');
+    if (practiceBtn) {
+      practiceBtn.addEventListener('click', () => {
+        Audio.unlock();
+        Audio.playUiClick();
+        hidePromoVideo();
+        // Direct entry into Batting Practice: zero opening ceremony, zero CGs, zero cheerleaders!
+        launchMatchNow({
+          homeTeam: state.homeTeam,
+          awayTeam: state.awayTeam,
+          homePitcherId: state.homePitcherId,
+          homeCloserId: state.homeCloserId,
+          totalInnings: 9,
+          magicMode: state.practiceSpeed === 'magic',
+          gameMode: 'practice',
+          practiceSpeed: state.practiceSpeed
+        });
+      });
+    }
+
+    const practiceSpdBtn = $('btn-practice-speed');
+    if (practiceSpdBtn) {
+      const order = ['slow', 'normal', 'magic'];
+      const labels = { slow: '🎯 球速：慢速好打', normal: '🎯 球速：正常實戰', magic: '🎯 球速：魔球特訓' };
+      practiceSpdBtn.addEventListener('click', () => {
+        Audio.playUiClick();
+        const nextIdx = (order.indexOf(state.practiceSpeed) + 1) % order.length;
+        state.practiceSpeed = order[nextIdx];
+        practiceSpdBtn.textContent = labels[state.practiceSpeed];
+        if (state.sim && state.sim.isPractice) {
+          state.sim.setPracticeSpeed(state.practiceSpeed);
+        }
+      });
+    }
 
     // P2P room controls
     $('btn-create-room').addEventListener('click', () => {
@@ -499,7 +535,8 @@
   }
 
   function updateCheerVisibility() {
-    const show = state.inMatch && state.showCheer;
+    const isPractice = !!(state.sim && state.sim.isPractice);
+    const show = state.inMatch && state.showCheer && !isPractice;
     const cl = $('cheer-left');
     const cr = $('cheer-right');
     if (cl) cl.classList.toggle('hidden', !show);
@@ -508,7 +545,7 @@
 
   // animStyle: 'spin' (360deg turnaround spin -> jumping/heart celebrate pose!), 'pose' (instant celebrate pose), or 'idle'
   function triggerSidelineCheer(mode, leftMsg, rightMsg, durMs, animStyle) {
-    if (!state.inMatch || !state.showCheer) return;
+    if (!state.inMatch || !state.showCheer || (state.sim && state.sim.isPractice)) return;
     const cl = $('cheer-left');
     const cr = $('cheer-right');
     const bl = $('cheer-bubble-left');
@@ -1262,11 +1299,24 @@
     const trioWin = $('gameover-trio-wrap');
     if (trioWin) trioWin.classList.add('hidden');
     updateCheerVisibility();
-    triggerSidelineCheer('cheering', '比賽開打囉！', '大家加油！！💖', 2800, 'spin');
+    const isPractice = !!state.sim.isPractice;
+    const subBtn = $('btn-sub-pitcher');
+    const spdBtn = $('btn-practice-speed');
+    if (subBtn) subBtn.classList.toggle('hidden', isPractice);
+    if (spdBtn) {
+      spdBtn.classList.toggle('hidden', !isPractice);
+      const labels = { slow: '🎯 球速：慢速好打', normal: '🎯 球速：正常實戰', magic: '🎯 球速：魔球特訓' };
+      spdBtn.textContent = labels[state.practiceSpeed] || '🎯 球速：正常實戰';
+    }
+    if (!isPractice) {
+      triggerSidelineCheer('cheering', '比賽開打囉！', '大家加油！！💖', 2800, 'spin');
+    }
 
     const ht = D.getTeam(opts.homeTeam);
     const at = D.getTeam(opts.awayTeam);
-    $('stage-matchup-label').textContent = `${at.code}${at.tag} ${at.shortName} vs ${ht.code}${ht.tag} ${ht.shortName}｜${opts.totalInnings}局｜${opts.magicMode ? '魔球' : '經典'}`;
+    $('stage-matchup-label').textContent = isPractice
+      ? `🎯 打擊練習模式｜${ht.code} ${ht.shortName}（純練手感・無圖卡與啦啦隊）`
+      : `${at.code}${at.tag} ${at.shortName} vs ${ht.code}${ht.tag} ${ht.shortName}｜${opts.totalInnings}局｜${opts.magicMode ? '魔球' : '經典'}`;
 
     state.lastTime = performance.now();
     if (state.rafId) cancelAnimationFrame(state.rafId);

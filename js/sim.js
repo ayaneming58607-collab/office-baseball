@@ -43,12 +43,16 @@
       this.awayTeam = D.getTeam(this.awayCode);
       this.totalInnings = opts.totalInnings || 3;
       this.magicMode = opts.magicMode !== false;
-      this.gameMode = opts.gameMode || '1p'; // 1p: player controls Home (bottom of inning bats, top pitches — exact 1983 FC C vs D!)
+      this.gameMode = opts.gameMode || '1p'; // '1p' | 'online_host' | 'practice'
+      this.isPractice = (this.gameMode === 'practice');
+      this.practiceSpeed = opts.practiceSpeed || 'normal'; // 'slow' | 'normal' | 'magic'
+      this.practiceStats = { pitches: 0, swings: 0, hits: 0, hrs: 0, streak: 0, bestStreak: 0 };
+      this.practiceFeedback = { text: '', color: '#fde047', timer: 0 };
       this.autoFieldAssist = opts.autoFieldAssist !== false;
 
       // Scoreboard: innings[side][inningIdx], side 0 = Away (top/オモテ), side 1 = Home (bottom/ウラ)
       this.inning = 1;
-      this.half = 0; // 0 = Top (Away bats, Home pitches), 1 = Bottom (Home bats, Away pitches)
+      this.half = this.isPractice ? 1 : 0; // In practice mode, player (Home) ALWAYS bats!
       this.scores = [[0], [0]];
       this.runs = [0, 0];
       this.hits = [0, 0];
@@ -79,10 +83,10 @@
       this.outs = 0;
 
       // Phase & Camera
-      this.phase = 'INTRO'; // INTRO | PITCH_READY | PITCH_FLIGHT | BALL_IN_PLAY | HOMERUN_TROT | INNING_CHANGE | GAME_OVER
-      this.phaseTimer = 1.85;
-      this.camera = 'outfield'; // 'infield' | 'outfield'
-      this.cameraBlend = 1.0; // 0 = infield, 1 = outfield
+      this.phase = this.isPractice ? 'PITCH_READY' : 'INTRO'; // INTRO | PITCH_READY | PITCH_FLIGHT | BALL_IN_PLAY | HOMERUN_TROT | INNING_CHANGE | GAME_OVER
+      this.phaseTimer = this.isPractice ? 0 : 1.85;
+      this.camera = this.isPractice ? 'infield' : 'outfield'; // 'infield' | 'outfield'
+      this.cameraBlend = this.isPractice ? 0.0 : 1.0; // 0 = infield, 1 = outfield
       this.hitstop = 0;
       this.shake = 0;
       this.tick = 0;
@@ -168,7 +172,22 @@
       this.prevInputs = [this._emptyInput(), this._emptyInput()];
 
       this._syncBatterAndPitcher();
-      this._emit('playball');
+      if (this.isPractice) {
+        this._enterPitchReady();
+      } else {
+        this._emit('playball');
+      }
+    }
+
+    setPracticeSpeed(mode) {
+      this.practiceSpeed = mode || 'normal';
+      this.magicMode = (this.practiceSpeed === 'magic');
+      const labels = { slow: '🐢 慢速好打模式', normal: '⚾ 正常實戰球速', magic: '⚡ 魔球特訓模式' };
+      this._setPracticeFeedback(labels[this.practiceSpeed] || '⚾ 正常實戰球速', '#38bdf8', 1.6);
+    }
+
+    _setPracticeFeedback(text, color, dur) {
+      this.practiceFeedback = { text: text || '', color: color || '#fde047', timer: dur || 1.75 };
     }
 
     _emptyInput() {
@@ -192,8 +211,8 @@
     }
 
     isHumanSide(side) {
-      if (this.gameMode === '1p') return side === 1; // Player is Home ('C'), CPU is Away ('D') — matches video!
-      return true; // 2p_local or online_host
+      if (this.gameMode === '1p' || this.isPractice) return side === 1; // Player is Home ('C'), CPU is Away ('D')
+      return true; // online_host
     }
 
     getBattingSide() {
@@ -224,6 +243,7 @@
     }
 
     _proposeEpic(kind, payload) {
+      if (this.isPractice) return; // Zero CG interruptions in Batting Practice!
       const def = D.EPIC_SCENES && D.EPIC_SCENES[kind];
       if (!def || this.playEpicEmitted) return;
       if (!this.playEpicCandidate || def.priority > this.playEpicCandidate.priority) {
@@ -238,6 +258,7 @@
     }
 
     _flushEpic() {
+      if (this.isPractice) return false;
       if (this.playEpicEmitted || !this.playEpicCandidate) return false;
       const cand = this.playEpicCandidate;
       this.playEpicEmitted = true;
@@ -260,6 +281,7 @@
     }
 
     _triggerCutin(charId, subtitle, quote, color, stampText) {
+      if (this.isPractice) return; // Keep Batting Practice super clean!
       this.cutin = {
         charId,
         subtitle,
@@ -346,6 +368,8 @@
       this.batter.swingTimer = 0;
       this.batter.swingProg = 0;
       this.batter.swingChecked = false;
+      this.batter.swungThisPitch = false;
+      this.batter.swingStartBallZ = null;
       this.batter.batAngle = this.batter.side === 1 ? -2.18 : -0.96;
 
       this.pitcher.charId = this.pitcherIds[fSide];
@@ -398,8 +422,15 @@
       const fSide = this.getFieldingSide();
       this.pitchClock = 6.0;
       const batterCanBurst = this.magicMode && this.magicGauge[bSide] >= 100 && !this.batter.powerBurst;
-      // Give ~6s pre-pitch tactical window when human batter has full gauge; brisk tempo otherwise!
-      if (!this.isHumanSide(fSide) && this.isHumanSide(bSide) && batterCanBurst) {
+      // In Batting Practice: steady brisk feeding cage tempo, always clean bases & zero outs!
+      if (this.isPractice) {
+        this.outs = 0;
+        this.strikes = 0;
+        this.balls = 0;
+        this.runners = [];
+        this.pitcherStamina[0] = 100;
+        this.aiPitchDelay = 0.85;
+      } else if (!this.isHumanSide(fSide) && this.isHumanSide(bSide) && batterCanBurst) {
         this.aiPitchDelay = 5.8;
       } else {
         this.aiPitchDelay = 1.05 + Math.random() * 0.55;
@@ -682,6 +713,9 @@
       if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 28);
       if (this.umpireCallTimer > 0) this.umpireCallTimer = Math.max(0, this.umpireCallTimer - dt);
       if (this.pitchSpeedTimer > 0) this.pitchSpeedTimer = Math.max(0, this.pitchSpeedTimer - dt);
+      if (this.practiceFeedback && this.practiceFeedback.timer > 0) {
+        this.practiceFeedback.timer = Math.max(0, this.practiceFeedback.timer - dt);
+      }
       if (this.cutin) {
         this.cutin.timer -= dt;
         if (this.cutin.timer <= 0) this.cutin = null;
@@ -778,22 +812,24 @@
       this._spawnParticles(this.batter.x, 1.4, this.batter.z, '#fde047', 18, 10);
       this._spawnParticles(this.batter.x, 1.4, this.batter.z, '#f97316', 14, 8);
       this._setUmpire(isMagicClash ? 'CLASH!! POWER SWING!' : 'POWER SWING! (1球勝負)', '#f97316', 1.5);
-      // Direct 2.4s activation CG (queues sequentially in UI if Magic Pitch CG is also firing!)
-      this._emit('epic_cinematic', {
-        kind: 'power_swing',
-        durationMs: 2400,
-        charId: bChar.id,
-        teamCode: bTeam.code,
-        badge: isMagicClash
-          ? '🔥⚡ 強強對決！！必殺強振正面迎擊！！'
-          : '🔥 打者覺醒・必殺強振！！ POWER SWING!!',
-        title: `${bChar.name}（${bChar.title}）`,
-        subtitle: isMagicClash
-          ? '魔球 vs 必殺強振！雙方大絕正面硬碰硬（限定一擊）！'
-          : '全力一擊宣告！擊球初速與甜蜜點大幅解放（僅限一揮）！',
-        quote: pickQuote(bChar.quotes.homerun, '這球我要直接轟出球場外！'),
-        stampText: isMagicClash ? '強強對決!!' : '必殺強振!!'
-      });
+      // Direct 2.4s activation CG (queues sequentially in UI if Magic Pitch CG is also firing; skipped in Practice!)
+      if (!this.isPractice) {
+        this._emit('epic_cinematic', {
+          kind: 'power_swing',
+          durationMs: 2400,
+          charId: bChar.id,
+          teamCode: bTeam.code,
+          badge: isMagicClash
+            ? '🔥⚡ 強強對決！！必殺強振正面迎擊！！'
+            : '🔥 打者覺醒・必殺強振！！ POWER SWING!!',
+          title: `${bChar.name}（${bChar.title}）`,
+          subtitle: isMagicClash
+            ? '魔球 vs 必殺強振！雙方大絕正面硬碰硬（限定一擊）！'
+            : '全力一擊宣告！擊球初速與甜蜜點大幅解放（僅限一揮）！',
+          quote: pickQuote(bChar.quotes.homerun, '這球我要直接轟出球場外！'),
+          stampText: isMagicClash ? '強強對決!!' : '必殺強振!!'
+        });
+      }
       this._emit('pitch', { isSuper: true });
       return true;
     }
@@ -968,16 +1004,44 @@
           this.fielders[0].z = this.pitcher.z;
         }
         if (this.aiPitchDelay <= 0) {
-          const canMagic = this.magicMode && this.magicGauge[fSide] >= 100 && Math.random() < 0.65;
-          const r = Math.random();
-          let dx = 0, dz = 0;
-          if (r < 0.38) dz = 1;       // Fastball (Down)
-          else if (r < 0.62) dz = -1; // Slowball (Up)
-          else if (r < 0.81) dx = -1; // Curve left
-          else dx = 1;                // Curve right
-          this.pitcher.x = (Math.random() - 0.5) * 2.2;
-          if (this.fielders[0]) this.fielders[0].x = this.pitcher.x;
-          this._beginWindup(dx, dz, canMagic);
+          if (this.isPractice) {
+            // Practice pitching machine: steady strikes tailored to selected speed!
+            let dx = 0, dz = 0;
+            let useMagic = false;
+            const r = Math.random();
+            if (this.practiceSpeed === 'slow') {
+              dz = r < 0.7 ? -1 : 0; // mostly slow / medium straight balls
+              this.pitcher.x = (Math.random() - 0.5) * 0.6;
+            } else if (this.practiceSpeed === 'magic') {
+              this.magicGauge[0] = 100;
+              if (r < 0.55) { useMagic = true; }
+              else if (r < 0.75) dz = 1;
+              else if (r < 0.88) dx = -1;
+              else dx = 1;
+              this.pitcher.x = (Math.random() - 0.5) * 1.1;
+            } else {
+              // normal realistic strike mix
+              if (r < 0.35) dz = 1;
+              else if (r < 0.62) dz = 0;
+              else if (r < 0.78) dz = -1;
+              else if (r < 0.89) dx = -1;
+              else dx = 1;
+              this.pitcher.x = (Math.random() - 0.5) * 0.9;
+            }
+            if (this.fielders[0]) this.fielders[0].x = this.pitcher.x;
+            this._beginWindup(dx, dz, useMagic);
+          } else {
+            const canMagic = this.magicMode && this.magicGauge[fSide] >= 100 && Math.random() < 0.65;
+            const r = Math.random();
+            let dx = 0, dz = 0;
+            if (r < 0.38) dz = 1;       // Fastball (Down)
+            else if (r < 0.62) dz = -1; // Slowball (Up)
+            else if (r < 0.81) dx = -1; // Curve left
+            else dx = 1;                // Curve right
+            this.pitcher.x = (Math.random() - 0.5) * 2.2;
+            if (this.fielders[0]) this.fielders[0].x = this.pitcher.x;
+            this._beginWindup(dx, dz, canMagic);
+          }
         }
       }
     }
@@ -1037,22 +1101,24 @@
         const bSide = this.getBattingSide();
         const del = D.getDelivery(pChar);
         const isClash = !!this.batter.powerBurst;
-        // Direct 2.4s Magic Pitch activation CG (queues sequentially in UI if Power Swing CG also fired!)
-        this._emit('epic_cinematic', {
-          kind: 'magic_pitch',
-          durationMs: 2400,
-          charId: pChar.id,
-          teamCode: fTeam.code,
-          badge: isClash
-            ? `⚡🔥 強強對決！！秘傳魔球迎戰強振！！`
-            : `⚡ 秘傳魔球解禁！！ ${pChar.superPitch.name}`,
-          title: `${pChar.name}（${del.icon}${del.label}）`,
-          subtitle: isClash
-            ? `招牌魔球「${pChar.superPitch.name}」正面迎戰必殺強振（${pChar.superPitch.speedKmh} Km/h）！`
-            : `招牌魔球「${pChar.superPitch.name}」・預計球速 ${pChar.superPitch.speedKmh} Km/h！`,
-          quote: pChar.superPitch.quote || '接下我這記必殺魔球吧！',
-          stampText: isClash ? '強強對決!!' : (pChar.superPitch.stampText || '魔球解禁!!')
-        });
+        // Direct 2.4s Magic Pitch activation CG (skipped in Batting Practice for non-stop rhythm!)
+        if (!this.isPractice) {
+          this._emit('epic_cinematic', {
+            kind: 'magic_pitch',
+            durationMs: 2400,
+            charId: pChar.id,
+            teamCode: fTeam.code,
+            badge: isClash
+              ? `⚡🔥 強強對決！！秘傳魔球迎戰強振！！`
+              : `⚡ 秘傳魔球解禁！！ ${pChar.superPitch.name}`,
+            title: `${pChar.name}（${del.icon}${del.label}）`,
+            subtitle: isClash
+              ? `招牌魔球「${pChar.superPitch.name}」正面迎戰必殺強振（${pChar.superPitch.speedKmh} Km/h）！`
+              : `招牌魔球「${pChar.superPitch.name}」・預計球速 ${pChar.superPitch.speedKmh} Km/h！`,
+            quote: pChar.superPitch.quote || '接下我這記必殺魔球吧！',
+            stampText: isClash ? '強強對決!!' : (pChar.superPitch.stampText || '魔球解禁!!')
+          });
+        }
         // In 1P vs CPU: if NPC batter also has 100% gauge when player fires a Magic Pitch,
         // give NPC a 55% chance to counter-activate Power Swing so both CGs play back-to-back!
         if (!isClash && !this.isHumanSide(bSide) && this.magicMode && this.magicGauge[bSide] >= 100 && Math.random() < 0.55) {
@@ -1104,6 +1170,15 @@
       }
 
       kmh = Math.round(kmh + (Math.random() * 4 - 2));
+      if (this.isPractice) {
+        this.practiceStats.pitches++;
+        // Keep practice pitches cleanly inside the hittable strike zone!
+        targetX = clamp(targetX, -0.88, 0.88);
+        if (this.practiceSpeed === 'slow') {
+          kmh = Math.round(98 + Math.random() * 14);
+          curveAcc *= 0.45;
+        }
+      }
       // Map kmh to arcade flight velocity: 140 km/h -> 27.5 units/s (~0.67s to plate), 82 km/h -> 15.8 units/s (~1.16s!)
       const vz = -(kmh * 0.196);
       const relX = this.pitcher.x + (del.releaseX || -0.44) * handSign;
@@ -1143,6 +1218,8 @@
       this.batter.swingTimer = 0;
       this.batter.swingProg = 0;
       this.batter.swingChecked = false;
+      this.batter.swungThisPitch = false;
+      this.batter.swingStartBallZ = null;
 
       // Charge magic gauges slightly each pitch (boosted by C-team's +30% Hot-Blooded Aura!)
       this.magicGauge[fSide] = Math.min(100, this.magicGauge[fSide] + 18 * fAura.chargeMul);
@@ -1320,11 +1397,34 @@
       // Catcher catches pitch
       if (this.ball.z <= -2.1) {
         this._emit('mitt');
-        const swung = this.batter.swingTimer > 0 || this.batter.swingChecked;
+        const swung = this.batter.swingTimer > 0 || this.batter.swingChecked || !!this.batter.swungThisPitch;
         const wasSuper = !!this.ball.superType;
         if (this.batter.burstUsedOnSwing) {
           this.batter.powerBurst = false;
           this.batter.burstUsedOnSwing = false;
+        }
+
+        // Batting Practice fast feedback loop (never accumulates outs or switches sides!)
+        if (this.isPractice) {
+          if (swung) {
+            this.practiceStats.swings++;
+            this.practiceStats.streak = 0;
+            const idealSwingZ = 0.60 + Math.abs(this.ball.vz) * 0.068;
+            const sz = this.batter.swingStartBallZ;
+            if (typeof sz === 'number' && sz > idealSwingZ + 1.45) {
+              this._setPracticeFeedback('⏪ 揮太早了！(EARLY) 等球飛近一點再按', '#38bdf8', 1.85);
+            } else if (typeof sz === 'number' && sz < idealSwingZ - 1.15) {
+              this._setPracticeFeedback('⏩ 揮太慢了！(LATE) 球出手後提早一點揮', '#fb923c', 1.85);
+            } else {
+              this._setPracticeFeedback('↔️ 站位偏掉了！用 ←→ 移動身體對準球路', '#c084fc', 1.85);
+            }
+            this._setUmpire('MISS!', '#94a3b8', 0.9);
+          } else {
+            this._setPracticeFeedback('👀 目送進手套 — 抓好節奏按下空白/J 揮棒！', '#94a3b8', 1.5);
+            this._setUmpire(this.ball.passedPlateStrike ? 'STRIKE!' : 'BALL!', '#fde047', 0.85);
+          }
+          this._enterPitchReady();
+          return;
         }
 
         const isStrike = swung || this.ball.passedPlateStrike;
@@ -1415,6 +1515,8 @@
       this.batter.swingProg = 0;
       this.batter.swingType = type;
       this.batter.swingChecked = false;
+      this.batter.swungThisPitch = true;
+      this.batter.swingStartBallZ = this.ball.z;
       // One-swing gamble: swinging consumes Power Burst regardless of hit, foul, or whiff!
       if (this.batter.powerBurst) {
         this.batter.burstUsedOnSwing = true;
@@ -1449,6 +1551,22 @@
       }
       const timingNorm = clamp(dz / zWindow, -1, 1); // +1 early, -1 late
       let centerQuality = 1 - Math.min(1, Math.hypot(dz / zWindow, dx / xWindow));
+
+      // Instant Batting Practice Timing Coach diagnosis!
+      if (this.isPractice) {
+        this.practiceStats.swings++;
+        if (centerQuality >= 0.62) {
+          this._setPracticeFeedback('✨ PERFECT!! 正中甜蜜點！超強擊球！', '#fde047', 2.0);
+        } else if (Math.abs(dx / xWindow) > Math.abs(dz / zWindow) && Math.abs(dx) > 0.65) {
+          this._setPracticeFeedback('↔️ 有打到但站位稍偏！←→ 微調會更炸裂', '#c084fc', 1.85);
+        } else if (dz > 0.38) {
+          this._setPracticeFeedback('⏪ 揮稍早了 (EARLY) — 慢半拍再按更正中！', '#38bdf8', 1.85);
+        } else if (dz < -0.38) {
+          this._setPracticeFeedback('⏩ 揮稍慢了 (LATE) — 再提早一點點揮！', '#fb923c', 1.85);
+        } else {
+          this._setPracticeFeedback('👍 NICE CONTACT！紮實咬中球心！', '#4ade80', 1.85);
+        }
+      }
 
       // Prevent NPC batters from turning into unfair HR machines (keep human batter power 100% intact!)
       const isNpcBatter = !this.isHumanSide(bSide);
@@ -1709,7 +1827,24 @@
       // 3. Step Baserunners (Auto + manual Advance/Retreat!)
       this._stepRunnersInPlay(dt, bSide, bInp);
 
-      // Check 3 outs mid-play
+      // Check 3 outs mid-play (disabled in Practice Mode — instant quick reset instead!)
+      if (this.isPractice && (this.outs >= 1 || this.ball.kind === 'held')) {
+        this.playSettleTimer += dt;
+        const settledWait = this.outs >= 1 ? 0.55 : 0.75;
+        if (this.playSettleTimer >= settledWait) {
+          const batterSafe = this.outs === 0 && this.runners.some(r => r.isBatterRunner && !r.out);
+          if (batterSafe) {
+            this.practiceStats.hits++;
+            this.practiceStats.streak++;
+            this.practiceStats.bestStreak = Math.max(this.practiceStats.bestStreak, this.practiceStats.streak);
+          } else {
+            this.practiceStats.streak = 0;
+          }
+          this._nextBatter();
+          this._enterPitchReady();
+        }
+        return;
+      }
       if (this.outs >= 3) {
         this._flushEpic();
         if (!this.stealOnlyPlay) this._nextBatter();
@@ -1740,6 +1875,13 @@
     }
 
     _callFoulBall() {
+      if (this.isPractice) {
+        this._setUmpire('FOUL!', '#f59e0b', 0.95);
+        this._setPracticeFeedback('⚠️ 界外球！揮棒時機再微調一點就進場內！', '#f59e0b', 1.6);
+        this._emit('umpire', { call: 'foul' });
+        this._enterPitchReady();
+        return;
+      }
       // Two-strike bunt foul = automatic strikeout (1983 FC Baseball authentic rule!)
       if (this.ball.isBunt && this.strikes === 2) {
         this._setUmpire('BUNT FOUL OUT!', '#ef4444', 1.4);
@@ -1774,8 +1916,15 @@
       this.ball.isHomeRun = true;
       this.camera = 'outfield';
       this.phase = 'HOMERUN_TROT';
-      this.phaseTimer = 3.9;
+      this.phaseTimer = this.isPractice ? 1.85 : 3.9;
       this.shake = 16;
+      if (this.isPractice) {
+        this.practiceStats.hits++;
+        this.practiceStats.hrs++;
+        this.practiceStats.streak++;
+        this.practiceStats.bestStreak = Math.max(this.practiceStats.bestStreak, this.practiceStats.streak);
+        this._setPracticeFeedback(`🔥 轟出大牆！飛行距離 ${estMeters}m（全壘打 #${this.practiceStats.hrs}）！`, '#fde047', 2.2);
+      }
 
       const hrLabel = isWalkOff
         ? 'WALK-OFF HR!!'

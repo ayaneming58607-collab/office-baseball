@@ -239,7 +239,7 @@
       drawList.sort((a, b) => a.y - b.y);
       for (const item of drawList) item.draw();
 
-      // 3. Subtle Strike Zone Guide (infield view during pitch)
+      // 3. Subtle Strike Zone Guide (infield view during pitch — brighter in Batting Practice!)
       if (!isOutfield && (sim.phase === 'PITCH_READY' || sim.phase === 'PITCH_FLIGHT')) {
         this._drawStrikeZoneGuide(ctx, sim);
       }
@@ -1142,10 +1142,22 @@
       const pTop = this.projectInfield(0, 1.7, 0.3);
       const pBot = this.projectInfield(0, 0.4, 0.3);
       ctx.save();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+      ctx.strokeStyle = sim.isPractice ? 'rgba(253, 224, 71, 0.56)' : 'rgba(255, 255, 255, 0.28)';
       ctx.setLineDash([4, 4]);
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = sim.isPractice ? 2.0 : 1.5;
       ctx.strokeRect(pL.x, pTop.y, pR.x - pL.x, pBot.y - pTop.y);
+      if (sim.isPractice) {
+        // Subtle sweet-spot center crosshair so beginners learn to align bat & zone!
+        const cx = (pL.x + pR.x) / 2;
+        const cy = (pTop.y + pBot.y) / 2;
+        ctx.setLineDash([]);
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.35)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(cx - 8, cy); ctx.lineTo(cx + 8, cy);
+        ctx.moveTo(cx, cy - 8); ctx.lineTo(cx, cy + 8);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
@@ -1381,8 +1393,39 @@
       // 5. COMPACT TOP-LEFT / TOP-RIGHT MATCHUP CARDS (Colleague portraits + Magic Gauge!)
       this._drawMatchupCornerCards(ctx, sim, isOutfield);
 
-      // 6. Base-Running / Fielding Quick Context Hint (in BOTH infield AND outfield views!)
-      {
+      // 6. Base-Running / Fielding Quick Context Hint (or Batting Practice Live Stats & Timing Coach!)
+      if (sim.isPractice) {
+        const ps = sim.practiceStats || { pitches: 0, swings: 0, hits: 0, hrs: 0, streak: 0 };
+        const avg = ps.swings > 0 ? (ps.hits / ps.swings).toFixed(3).replace(/^0/, '') : '.000';
+        const spdLbl = sim.practiceSpeed === 'slow' ? '🐢慢速' : (sim.practiceSpeed === 'magic' ? '⚡魔球' : '⚾實戰');
+        const statsTxt = `🎯 打擊練習 (${spdLbl})｜球數 ${ps.pitches} ｜ 安打 ${ps.hits} ｜ 全壘打 ${ps.hrs} ｜ 打擊率 ${avg} ｜ 連安 ${ps.streak}`;
+        ctx.fillStyle = 'rgba(10, 15, 30, 0.86)';
+        this._roundRect(ctx, 480 - 275, 10, 550, 28, 14);
+        ctx.fill();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.fillStyle = '#e0f2fe';
+        ctx.font = '900 12.5px "Microsoft JhengHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(statsTxt, 480, 24.5);
+
+        // Live Timing Coach Feedback Pill (Early / Late / Perfect / Position!)
+        if (sim.practiceFeedback && sim.practiceFeedback.timer > 0 && sim.practiceFeedback.text) {
+          const fb = sim.practiceFeedback;
+          const fy = isOutfield ? 174 : 368;
+          ctx.fillStyle = 'rgba(10, 15, 30, 0.92)';
+          this._roundRect(ctx, 480 - 210, fy, 420, 34, 17);
+          ctx.fill();
+          ctx.strokeStyle = fb.color;
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+          ctx.fillStyle = fb.color;
+          ctx.font = '900 15px "Microsoft JhengHei", sans-serif';
+          ctx.fillText(fb.text, 480, fy + 17.5);
+        }
+      } else {
         const bHuman = sim.isHumanSide(sim.getBattingSide());
         const fHuman = sim.isHumanSide(sim.getFieldingSide());
         let hint = '';
