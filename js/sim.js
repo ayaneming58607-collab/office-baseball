@@ -514,7 +514,8 @@
       ];
     }
 
-    _advanceHalfInning() {
+    _advanceHalfInning(customCall) {
+      const wasDP = this.outsThisPlay >= 2;
       this.outs = 0;
       this.strikes = 0;
       this.balls = 0;
@@ -557,12 +558,16 @@
       this._setupFielders();
       this._syncBatterAndPitcher();
       this.phase = 'INNING_CHANGE';
-      this.phaseTimer = this.isTiebreaker ? 2.75 : 2.25;
+      this.phaseTimer = this.isTiebreaker ? 2.75 : 2.35;
       this.camera = 'outfield';
       if (this.isTiebreaker) {
-        this._setUmpire('TIEBREAKER! 突破僵局', '#f97316', 2.6);
+        this._setUmpire('3 OUT! 進入突破僵局', '#f97316', 2.6);
+      } else if (customCall) {
+        this._setUmpire(customCall, '#38bdf8', 2.2);
+      } else if (wasDP) {
+        this._setUmpire('DOUBLE PLAY! 3 OUT 換邊', '#38bdf8', 2.25);
       } else {
-        this._setUmpire('CHANGE!', '#38bdf8', 2.0);
+        this._setUmpire('3 OUT! CHANGE!', '#38bdf8', 2.1);
       }
       this._emit('inning_change');
     }
@@ -1163,16 +1168,19 @@
       // Prepare AI batter decision if batting side is AI
       if (!this.isHumanSide(bSide)) {
         const bChar = D.getChar(this.batter.charId);
-        const willBeStrike = Math.abs(targetX) <= 1.32;
-        let swingChance = willBeStrike ? 0.82 : 0.26;
-        if (this.strikes === 2) swingChance = willBeStrike ? 0.93 : 0.40;
-        if (superType) swingChance *= 0.84;
+        const willBeStrike = Math.abs(targetX) <= 1.30;
+        let swingChance = willBeStrike ? 0.78 : 0.24;
+        if (this.strikes === 2) swingChance = willBeStrike ? 0.90 : 0.36;
+        if (superType) swingChance *= 0.80;
         const shouldSwing = Math.random() < swingChance;
-        // Compensate lead distance for full-body swing windup (~0.085s to sweet-spot peak!)
-        const errStd = superType ? 1.45 : (1.10 - bChar.stats.tec * 0.038);
-        const leadZ = Math.abs(vz) * 0.085;
-        const swingZ = 0.55 + leadZ + (Math.random() - 0.5) * 2.1 * Math.max(0.32, errStd);
-        this.aiSwingPlan = { shouldSwing, swingZ, done: false, rechecked: false };
+        // Realistic human-like timing spread + horizontal tracking offset (prevents AI aimbot HR streaks!)
+        const isBreaking = (spec.kind === 'curveL' || spec.kind === 'curveR' || spec.kind === 'slow');
+        const errStd = superType ? 1.95 : (isBreaking ? 1.62 : (1.42 - bChar.stats.tec * 0.032));
+        const aimSpreadX = superType ? 1.65 : (isBreaking ? 1.25 : (1.05 - bChar.stats.tec * 0.022));
+        const aimErrX = (Math.random() - 0.5) * 2.0 * Math.max(0.35, aimSpreadX);
+        const leadZ = Math.abs(vz) * 0.072;
+        const swingZ = 0.48 + leadZ + (Math.random() - 0.5) * 2.35 * Math.max(0.45, errStd);
+        this.aiSwingPlan = { shouldSwing, swingZ, aimErrX, done: false, rechecked: false };
       }
 
       this._emit('pitch', { isSuper: !!superType });
@@ -1218,10 +1226,10 @@
             if (Math.random() < 0.70) this.aiSwingPlan.shouldSwing = false;
           }
         }
-        // AI batter tracks lateral position slightly and swings at planned z
-        const idealX = this.ball.x + (this.batter.side === 1 ? -1.45 : 1.45);
+        // AI batter tracks lateral position with realistic aim imperfection (no aimbot!)
+        const idealX = this.ball.x + (this.batter.side === 1 ? -1.45 : 1.45) + (this.aiSwingPlan.aimErrX || 0);
         const boxCenterX = this.batter.side === 1 ? -1.65 : 1.65;
-        this.batter.x += clamp(idealX - this.batter.x, -3.5 * dt, 3.5 * dt);
+        this.batter.x += clamp(idealX - this.batter.x, -2.8 * dt, 2.8 * dt);
         this.batter.x = clamp(this.batter.x, boxCenterX - 0.85, boxCenterX + 0.85);
         if (this.aiSwingPlan.shouldSwing && this.ball.z <= this.aiSwingPlan.swingZ) {
           this.aiSwingPlan.done = true;
@@ -1440,7 +1448,15 @@
         this.batter.burstUsedOnSwing = false;
       }
       const timingNorm = clamp(dz / zWindow, -1, 1); // +1 early, -1 late
-      const centerQuality = 1 - Math.min(1, Math.hypot(dz / zWindow, dx / xWindow));
+      let centerQuality = 1 - Math.min(1, Math.hypot(dz / zWindow, dx / xWindow));
+
+      // Prevent NPC batters from turning into unfair HR machines (keep human batter power 100% intact!)
+      const isNpcBatter = !this.isHumanSide(bSide);
+      if (isNpcBatter && !isBurst) {
+        const pitchPenalty = this.ball.superType ? 0.68
+          : ((this.ball.pitchType === 'curveL' || this.ball.pitchType === 'curveR' || this.ball.pitchType === 'slow') ? 0.78 : 0.84);
+        centerQuality *= pitchPenalty;
+      }
 
       // Spray angle: 0 = straight CF, -45deg = 3B line, +45deg = 1B line
       // RHB (side=1): early (+timing) pulls LEFT (-angle); LHB (side=-1): early pulls RIGHT (+angle)
@@ -1458,8 +1474,10 @@
         const burstMul = (isBurst ? 1.28 : 1.0) * bAura.exitVelMul * (clutchOn ? bAura.clutchMul : 1.0);
 
         exitSpeed = (25.5 + centerQuality * 22.5 + powBonus) * burstMul;
+        const hrThresh = isNpcBatter ? 0.68 : 0.62;
+        const allowNpcHr = !isNpcBatter || isBurst || Math.random() < 0.42;
         // Varied realistic trajectories: grounders, scorching line drives, deep flies, moonshot HRs
-        if ((centerQuality > 0.62 || (isBurst && centerQuality > 0.42)) && Math.abs(angleDeg) < 42) {
+        if (allowNpcHr && (centerQuality > hrThresh || (isBurst && centerQuality > 0.42)) && Math.abs(angleDeg) < 42) {
           launchDeg = 23 + Math.random() * 12; // Sweet spot HR/gapper launch!
           qualityTag = exitSpeed > 43 ? 'homerun' : 'solid';
         } else if (centerQuality > 0.36 || isBurst) {
@@ -1960,8 +1978,16 @@
             if (wasAir) {
               this.outs++;
               this.outsThisPlay++;
+              this.aiThrowDelay = 0.38; // Pause briefly so player sees the air catch clearly
               for (const r of this.runners) {
-                if (r.isBatterRunner) r.out = true;
+                if (r.isBatterRunner) {
+                  r.out = true;
+                } else if (r.targetBase > r.fromBase) {
+                  // Auto-retreat baserunners who broke early on a caught line drive (prevents unfair instant DP/TP!)
+                  r.targetBase = r.fromBase;
+                  r.retreating = true;
+                  r.mustTag = false;
+                }
               }
               this.runners = this.runners.filter(r => !r.out);
               this._setUmpire(wasDiving ? 'SUPER DIVE OUT!!' : 'FLY OUT!', '#ef4444', 1.45);
